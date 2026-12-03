@@ -10,7 +10,12 @@ android {
         applicationId 'com.moysklad'
         minSdk 23
         targetSdk 28
-        versionCode 8
-        versionName '1.8'
+        versionCode 9
+        versionName '1.9'
     }
+}
+
+dependencies {
+ implementation 'com.alphacephei:vosk-android:0.3.47'
+ implementation 'net.java.dev.jna:jna:5.13.0@aar'
 }
