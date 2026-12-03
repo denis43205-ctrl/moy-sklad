@@ -17,6 +17,36 @@ public class MainActivity extends Activity {
     private static final int SAVE_FILE = 501;
     private static final int PICK_FILE = 502;
     private WebView webView;
+    private org.vosk.Model voiceModel;
+    private org.vosk.android.SpeechService voiceService;
+    private boolean voiceRequested;
+    private void voiceEvent(String type, String value) {
+        runOnUiThread(() -> { if(webView != null) webView.evaluateJavascript("window.inventoryVoiceEvent && window.inventoryVoiceEvent("+org.json.JSONObject.quote(type)+","+org.json.JSONObject.quote(value)+")", null); });
+    }
+    private void stopVoice() { voiceRequested=false; if(voiceService!=null){voiceService.stop();voiceService.shutdown();voiceService=null;} voiceEvent("status","Микрофон выключен"); }
+    private void startVoice() {
+        if(voiceRequested)return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 503);return;}
+        voiceRequested=true; voiceEvent("status","Подготовка модели…");
+        if(voiceModel!=null){listenVoice();return;}
+        org.vosk.android.StorageService.unpack(this,"model-ru","model-ru",model->{voiceModel=model;if(voiceRequested)listenVoice();},error->{voiceRequested=false;voiceEvent("status","Ошибка модели: "+error.getMessage());});
+    }
+    private void listenVoice(){try{
+        voiceService=new org.vosk.android.SpeechService(new org.vosk.Recognizer(voiceModel,16000.0f),16000.0f);
+        voiceService.startListening(new org.vosk.android.RecognitionListener(){
+            public void onPartialResult(String s){}
+            public void onResult(String s){try{String t=new org.json.JSONObject(s).optString("text");if(!t.isEmpty()&&voiceRequested)voiceEvent("text",t);}catch(Exception ignored){}}
+            public void onFinalResult(String s){}
+            public void onError(Exception e){runOnUiThread(()->{stopVoice();voiceEvent("status",e.toString());});}
+            public void onTimeout(){runOnUiThread(()->stopVoice());}
+        });voiceEvent("status","Слушаю…");
+    }catch(Exception e){stopVoice();voiceEvent("status",e.toString());}}
+    public class AndroidVoice {
+        @JavascriptInterface public void start(){runOnUiThread(()->startVoice());}
+        @JavascriptInterface public void stop(){runOnUiThread(()->stopVoice());}
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==503){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startVoice();else voiceEvent("status","Нет разрешения на микрофон");}}
+    @Override protected void onPause(){stopVoice();super.onPause();}
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingBytes;
 
@@ -66,6 +96,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         webView.addJavascriptInterface(new AndroidFiles(), "AndroidFiles");
+        webView.addJavascriptInterface(new AndroidVoice(), "AndroidVoice");
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
     }
@@ -91,6 +122,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        stopVoice();
+        if(voiceModel!=null){voiceModel.close();voiceModel=null;}
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
