@@ -10,7 +10,7 @@ android {
         applicationId 'com.moysklad'
         minSdk 23
         targetSdk 28
-        versionCode 8
-        versionName '1.8'
+        versionCode 22
+        versionName '1.9'
     }
 }
