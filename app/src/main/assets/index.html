@@ -197,4 +197,11 @@ function purchaseRecords(){return tools.filter(r=>String(r.name||'').trim()).map
 function renderPurchase(){const body=$('purchaseRows');body.replaceChildren();for(const x of purchaseRecords().filter(x=>x.buy>0)){const tr=body.insertRow();for(const v of [x.r.name,x.qty,x.min,x.target,x.buy])tr.insertCell().textContent=v}if(!body.rows.length){const c=body.insertRow().insertCell();c.colSpan=5;c.textContent='Нет позиций для закупки'}}
 $('purchaseExcel').onclick=()=>excelFromRecords([['Инструмент','Остаток','Минимум','Желаемый запас','Закупить'],...purchaseRecords().filter(x=>x.buy>0).map(x=>[x.r.name,x.qty,x.min,x.target,x.buy])],'moy_sklad_zakupka');
 document.querySelector('[data-tab="purchase"]').addEventListener('click',renderPurchase);
+
+const mic=document.createElement('button');mic.type='button';mic.textContent='🎙';mic.setAttribute('aria-label','Голосовой ввод');mic.style.cssText='position:fixed;z-index:100;bottom:12px;right:12px;background:#0879df;color:white;display:none';document.body.append(mic);
+let voiceField=null, pendingVoice=null;
+document.addEventListener('focusin',e=>{const t=e.target;if(t.matches('input:not([readonly]):not([disabled])')&&['text','search','number'].includes(t.type)){voiceField=t;mic.style.display='block'}else if(t!==mic){voiceField=null;mic.style.display='none'}});
+mic.addEventListener('pointerdown',e=>e.preventDefault());
+mic.onclick=()=>{if(!voiceField||!voiceField.isConnected||pendingVoice)return;if(!window.AndroidFiles||!AndroidFiles.dictate){alert('Голосовой ввод доступен в Android-приложении');return}pendingVoice=voiceField;AndroidFiles.dictate()};
+window.receiveWarehouseSpeech=value=>{const t=pendingVoice;pendingVoice=null;if(value===null||!t||!t.isConnected)return;let v=String(value).trim();if(!v)return;if(t.type==='number'){v=v.replace(',','.');const n=Number(v);if(!Number.isFinite(n)||n<0||(t.max!==''&&n>Number(t.max))||(t.step==='1'&&!Number.isInteger(n))){alert('Не удалось распознать допустимое число');return}}t.value=v;t.dispatchEvent(new Event('input',{bubbles:true}));if(t.isConnected)t.dispatchEvent(new Event('change',{bubbles:true}));};
 </script></body></html>
