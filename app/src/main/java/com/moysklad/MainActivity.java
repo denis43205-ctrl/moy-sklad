@@ -16,11 +16,33 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     private static final int SAVE_FILE = 501;
     private static final int PICK_FILE = 502;
+    private static final int SPEECH = 503;
+    private boolean speechPending;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingBytes;
 
+    private void speechResult(String value) {
+        speechPending = false;
+        webView.evaluateJavascript("window.receiveWarehouseSpeech(" + (value == null ? "null" : org.json.JSONObject.quote(value)) + ")", null);
+    }
     public class AndroidFiles {
+        @JavascriptInterface public void dictate() {
+            runOnUiThread(() -> {
+                if (speechPending) return;
+                try {
+                    Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ru-RU");
+                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Продиктуйте текст");
+                    speechPending = true;
+                    startActivityForResult(intent, SPEECH);
+                } catch (Exception e) {
+                    speechResult(null);
+                    android.widget.Toast.makeText(MainActivity.this, "Распознавание речи недоступно", android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
         @JavascriptInterface
         public void save(String name, String mime, String base64) {
             try {
@@ -72,7 +94,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == PICK_FILE) {
+        if (request == SPEECH) {
+            java.util.ArrayList<String> words = result == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+            speechResult(words == null || words.isEmpty() ? null : words.get(0));
+        } else if (request == PICK_FILE) {
             if (fileCallback != null) {
                 Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
                 fileCallback.onReceiveValue(uri == null ? null : new Uri[]{uri});
