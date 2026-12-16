@@ -203,7 +203,7 @@ let voiceField=null, pendingVoice=null;
 document.addEventListener('focusin',e=>{const t=e.target;if(t.matches('input:not([readonly]):not([disabled])')&&['text','search','number'].includes(t.type)){voiceField=t;mic.style.display='block'}else if(t!==mic){voiceField=null;mic.style.display='none'}});
 mic.addEventListener('pointerdown',e=>e.preventDefault());
 mic.onclick=()=>{if(!voiceField||!voiceField.isConnected||pendingVoice)return;if(!window.AndroidFiles||!AndroidFiles.dictate){alert('Голосовой ввод доступен в Android-приложении');return}pendingVoice=voiceField;AndroidFiles.dictate()};
-window.receiveWarehouseSpeech=value=>{const t=pendingVoice;pendingVoice=null;if(value===null||!t||!t.isConnected)return;let v=String(value).trim();if(!v)return;if(t.type==='number'){v=v.replace(',','.');const n=Number(v);if(!Number.isFinite(n)||n<0||(t.max!==''&&n>Number(t.max))||(t.step==='1'&&!Number.isInteger(n))){alert('Не удалось распознать допустимое число');return}}t.value=v;t.dispatchEvent(new Event('input',{bubbles:true}));if(t.isConnected)t.dispatchEvent(new Event('change',{bubbles:true}));};
+window.receiveWarehouseSpeech=value=>{const t=pendingVoice;pendingVoice=null;if(value===null||!t||!t.isConnected)return;let v=String(value).trim();if(!v)return;if(t.type!=='number')v=normalizeWarehouseSpeech(v);if(t.type==='number'){v=v.replace(',','.');const n=Number(v);if(!Number.isFinite(n)||n<0||(t.max!==''&&n>Number(t.max))||(t.step==='1'&&!Number.isInteger(n))){alert('Не удалось распознать допустимое число');return}}t.value=v;t.dispatchEvent(new Event('input',{bubbles:true}));if(t.isConnected)t.dispatchEvent(new Event('change',{bubbles:true}));};
 
 function warehouseKey(v){return String(v||'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^a-zа-я0-9]/g,'')}
 function warehouseDistance(a,b){let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(n[j-1]+1,p[j]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=n}return p[b.length]}
@@ -219,4 +219,28 @@ function openWarehousePicker(){
  const add=document.createElement('button');add.textContent='+ Новый инструмент';add.onclick=()=>{const name=search.value.trim();if(name&&tools.some(r=>warehouseKey(r.name)===warehouseKey(name))&&!confirm('Инструмент с таким названием уже существует. Создать отдельную позицию?'))return;tools.push({name,qty:'',place:''});save();close();$('search').value='';renderTools();renderWork();$('toolRows').lastElementChild?.querySelector('input')?.focus()};panel.append(add);
  const cancel=document.createElement('button');cancel.textContent='Отмена';cancel.onclick=close;panel.append(cancel);document.body.append(overlay);refresh();search.focus();
 }
+
+function normalizeWarehouseSpeech(value){
+ let v=String(value).trim();
+ const defaults=[['си эн эм джи','CNMG'],['си ви','CV'],['ди эн эм джи','DNMG'],['тэ эн эм джи','TNMG']];
+ const custom=Array.isArray(state.voiceTerms)?state.voiceTerms:[];
+ for(const [from,to] of [...custom,...defaults]){
+ if(typeof from!=='string'||typeof to!=='string'||!from.trim())continue;
+ const pattern=Array.from(from.trim()).map(c=>/[a-zа-яё0-9 ]/i.test(c)?c:'\\'+c).join('');
+ v=v.replace(new RegExp('(^|[^а-яёa-z0-9])('+pattern+')(?=$|[^а-яёa-z0-9])','gi'),(_,prefix)=>prefix+to);
+ }
+ return v;
+}
+const dictionaryButton=document.createElement('button');dictionaryButton.textContent='Словарь голосового ввода';$('instrument').querySelector('.actions').append(dictionaryButton);
+dictionaryButton.onclick=()=>{
+ const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;background:#0009;z-index:90;display:flex;align-items:center;justify-content:center;padding:12px';
+ const panel=document.createElement('div');panel.style.cssText='background:#193b58;padding:14px;border-radius:12px;width:100%;max-width:500px;max-height:85vh;overflow:auto';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Словарь голосового ввода');overlay.append(panel);
+ const heading=document.createElement('h3');heading.textContent='Словарь голосового ввода';panel.append(heading);
+ const list=document.createElement('div');panel.append(list);
+ const from=field('',()=>{},'text','Как распознаётся');const to=field('',()=>{},'text','Как записывать');panel.append(from,to);
+ if(!Array.isArray(state.voiceTerms))state.voiceTerms=[];
+ function refresh(){list.replaceChildren();state.voiceTerms.forEach((pair,i)=>{const row=document.createElement('p');row.textContent=pair.join(' → ')+' ';const del=document.createElement('button');del.textContent='Удалить';del.onclick=()=>{state.voiceTerms.splice(i,1);save();refresh()};row.append(del);list.append(row)})}
+ const add=document.createElement('button');add.textContent='Сохранить замену';add.onclick=()=>{const a=from.value.trim(),b=to.value.trim();if(!a||!b)return;state.voiceTerms=state.voiceTerms.filter(p=>p[0].toLowerCase()!==a.toLowerCase());state.voiceTerms.push([a,b]);save();from.value='';to.value='';refresh()};panel.append(add);
+ const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>{overlay.remove();voiceField=null;mic.style.display='none'};panel.append(close);document.body.append(overlay);refresh();
+};
 </script></body></html>
